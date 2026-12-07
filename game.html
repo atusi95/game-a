@@ -1,0 +1,747 @@
+<!DOCTYPE html>
+<html lang="ja" class="scroll-smooth">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>AETHER DECK LITE // ゲーム＆戦績アーカイブ</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+    <style>
+        #gameCanvas {
+            background-color: #090d16;
+            touch-action: none;
+            cursor: crosshair;
+        }
+    </style>
+</head>
+<body class="bg-slate-950 text-slate-200 antialiased">
+
+    <!-- Header -->
+    <header class="sticky top-0 z-40 bg-slate-950/90 backdrop-blur border-b border-slate-800">
+        <div class="max-w-6xl mx-auto px-4 h-14 flex items-center justify-between">
+            <div class="flex items-center gap-2.5 font-bold text-white">
+                <i class="fa-solid fa-layer-group text-cyan-400"></i>
+                <span>AETHER DECK <span class="text-xs text-cyan-400 font-normal">LITE</span></span>
+            </div>
+
+            <nav class="hidden sm:flex items-center gap-6 text-xs text-slate-300">
+                <a href="#play-zone" class="text-amber-400 font-bold hover:text-white">ゲームプレイ</a>
+                <a href="#records-zone" class="hover:text-cyan-400">ランキング＆戦績</a>
+                <a href="#codex-zone" class="hover:text-cyan-400">カード図鑑</a>
+            </nav>
+
+            <div class="flex items-center gap-2">
+                <div class="flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-slate-900 border border-slate-700 text-xs">
+                    <i id="navUserIcon" class="fa-solid fa-user text-amber-400"></i>
+                    <span id="navUserName" class="font-bold text-white">GUEST</span>
+                </div>
+                <a href="login.html" onclick="handleLogout()" class="px-2.5 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 text-xs text-slate-300 transition">
+                    <span id="authBtnLabel">ログイン切替</span>
+                </a>
+            </div>
+        </div>
+    </header>
+
+    <!-- ==========================================
+         LIGHTWEIGHT GAME SECTION
+    ========================================== -->
+    <section id="play-zone" class="py-8 px-4 max-w-4xl mx-auto">
+        <div class="flex flex-wrap items-center justify-between gap-2 mb-3">
+            <h1 class="text-xl sm:text-2xl font-bold text-white flex items-center gap-2">
+                <i class="fa-solid fa-gamepad text-cyan-400"></i> スペル・シューター（軽量版・全3階層）
+            </h1>
+            <span class="text-xs text-slate-400">移動: マウス / 矢印・WASD（自動射撃）｜魔法: クリック / [1]〜[3]キー</span>
+        </div>
+
+        <div class="rounded-2xl bg-slate-900 border border-slate-800 overflow-hidden shadow-lg">
+            <!-- Compact HUD -->
+            <div class="bg-slate-950 px-4 py-2.5 border-b border-slate-800 flex flex-wrap items-center justify-between gap-3 text-xs">
+                <div class="flex items-center gap-4">
+                    <span>STAGE: <strong id="hudFloor" class="text-amber-400">1 / 3</strong></span>
+                    <span>SCORE: <strong id="hudScore" class="text-cyan-400">0</strong></span>
+                    <span>DECK: <strong id="hudDeck" class="text-white">6枚</strong></span>
+                </div>
+                <div class="flex items-center gap-2">
+                    <span class="text-rose-400 font-bold">HP</span>
+                    <div class="w-28 h-2 bg-slate-800 rounded-full overflow-hidden">
+                        <div id="hudHpBar" class="h-full bg-rose-500 transition-all duration-150" style="width: 100%;"></div>
+                    </div>
+                    <span id="hudHpText" class="text-white font-mono">100</span>
+                </div>
+                <button onclick="resetGame()" class="text-slate-400 hover:text-white">リセット</button>
+            </div>
+
+            <!-- Screen Wrapper -->
+            <div class="relative min-h-[430px] flex flex-col justify-between bg-slate-950">
+
+                <!-- 1. Start Overlay -->
+                <div id="screenStart" class="absolute inset-0 z-20 flex flex-col items-center justify-center p-6 text-center bg-slate-950/95">
+                    <i id="startIcon" class="fa-solid fa-hat-wizard text-4xl text-cyan-400 mb-3"></i>
+                    <h2 id="startTitle" class="text-2xl font-bold text-white mb-2">探索準備完了</h2>
+                    <p id="startDesc" class="text-xs sm:text-sm text-slate-400 max-w-md mb-6">
+                        全3ステージの軽快な弾幕シューティング。プレイ結果は下の戦績ランキングへ自動保存されます。
+                    </p>
+                    <div id="startActions" class="flex flex-wrap justify-center gap-3">
+                        <button onclick="startGame()" class="px-8 py-3 rounded-xl bg-cyan-500 hover:bg-cyan-400 text-slate-950 font-bold text-sm transition">
+                            ゲーム開始
+                        </button>
+                    </div>
+                </div>
+
+                <!-- 2. Battle Screen -->
+                <div id="screenBattle" class="hidden flex-1 flex flex-col">
+                    <div class="relative w-full h-[300px]">
+                        <canvas id="gameCanvas" class="w-full h-full block"></canvas>
+                        <div id="stageLabel" class="pointer-events-none absolute top-2.5 left-3 px-2.5 py-0.5 rounded bg-slate-900/80 text-[11px] text-cyan-300 border border-slate-700">
+                            STAGE 1
+                        </div>
+                        <div id="buffLabel" class="pointer-events-none absolute top-2.5 right-3 text-[11px] text-amber-300 font-bold"></div>
+                    </div>
+
+                    <!-- Card Hand (3 Slots for light & fast control) -->
+                    <div class="bg-slate-900 border-t border-slate-800 p-3">
+                        <div class="flex items-center gap-2 mb-2 text-xs">
+                            <span class="text-cyan-400 font-bold whitespace-nowrap">MANA: <span id="manaText">4.0</span> / 8</span>
+                            <div class="flex-1 h-2 bg-slate-950 rounded-full overflow-hidden">
+                                <div id="manaBar" class="h-full bg-cyan-400" style="width: 50%;"></div>
+                            </div>
+                        </div>
+                        <div id="handGrid" class="grid grid-cols-3 gap-2.5"></div>
+                    </div>
+                </div>
+
+                <!-- 3. Stage Clear Card Pick -->
+                <div id="screenReward" class="hidden flex-1 flex flex-col items-center justify-center p-6 text-center">
+                    <div class="text-xs text-amber-400 font-bold mb-1">STAGE CLEAR!</div>
+                    <h3 class="text-lg font-bold text-white mb-4">デッキに追加する魔法を選択</h3>
+                    <div id="rewardGrid" class="grid grid-cols-1 sm:grid-cols-3 gap-3 w-full max-w-2xl mb-4"></div>
+                    <button onclick="skipReward()" class="text-xs text-slate-400 hover:text-white underline">
+                        スキップしてHPを20回復
+                    </button>
+                </div>
+
+                <!-- 4. Result Screen -->
+                <div id="screenResult" class="hidden absolute inset-0 z-20 flex flex-col items-center justify-center p-6 text-center bg-slate-950/95">
+                    <h3 id="resultTitle" class="text-3xl font-bold text-white mb-2">CLEAR!</h3>
+                    <p id="resultSub" class="text-xs text-emerald-400 mb-5">戦績をランキング＆履歴へ保存しました</p>
+                    <div class="flex gap-6 bg-slate-900 border border-slate-800 px-6 py-3 rounded-xl mb-6 text-sm">
+                        <div><span class="block text-[11px] text-slate-400">到達</span><strong id="resFloor" class="text-amber-400">ST.3</strong></div>
+                        <div><span class="block text-[11px] text-slate-400">撃破</span><strong id="resKills" class="text-cyan-400">0</strong></div>
+                        <div><span class="block text-[11px] text-slate-400">スコア</span><strong id="resScore" class="text-white">0</strong></div>
+                    </div>
+                    <div class="flex gap-3">
+                        <button onclick="startGame()" class="px-6 py-2.5 rounded-xl bg-cyan-500 hover:bg-cyan-400 text-slate-950 font-bold text-sm">
+                            もう一度遊ぶ
+                        </button>
+                        <a href="#records-zone" class="px-5 py-2.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-200 text-sm">
+                            戦績を確認
+                        </a>
+                    </div>
+                </div>
+
+            </div>
+        </div>
+    </section>
+
+    <!-- ==========================================
+         RECORDS & LEADERBOARD SECTION
+    ========================================== -->
+    <section id="records-zone" class="py-12 px-4 border-t border-slate-800 bg-slate-900/40">
+        <div class="max-w-6xl mx-auto space-y-8">
+            <div class="flex flex-wrap items-end justify-between gap-4">
+                <div>
+                    <h2 class="text-2xl font-bold text-white">戦績ランキング＆冒険ログ</h2>
+                    <p class="text-xs text-slate-400 mt-1">全アカウントのハイスコア順位とプレイ履歴を保持しています。</p>
+                </div>
+                <div class="flex gap-2">
+                    <button onclick="exportDB()" class="px-3 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-xs text-cyan-300 border border-slate-700">
+                        <i class="fa-solid fa-download mr-1"></i>JSON保存
+                    </button>
+                    <label class="px-3 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-xs text-amber-300 border border-slate-700 cursor-pointer">
+                        <i class="fa-solid fa-upload mr-1"></i>JSON読込
+                        <input type="file" accept=".json" class="hidden" onchange="importDB(event)">
+                    </label>
+                </div>
+            </div>
+
+            <!-- Leaderboard -->
+            <div class="rounded-xl bg-slate-900 border border-slate-800 overflow-hidden">
+                <div class="px-4 py-3 bg-slate-950 border-b border-slate-800 font-bold text-sm text-amber-400">
+                    <i class="fa-solid fa-trophy mr-1.5"></i> 総合ハイスコアランキング
+                </div>
+                <div class="overflow-x-auto">
+                    <table class="w-full text-left text-xs sm:text-sm">
+                        <thead class="bg-slate-950/60 text-slate-400 text-xs border-b border-slate-800">
+                            <tr>
+                                <th class="py-2.5 px-4">順位</th>
+                                <th class="py-2.5 px-4">プレイヤー</th>
+                                <th class="py-2.5 px-4">ハイスコア</th>
+                                <th class="py-2.5 px-4">クリア / 挑戦数</th>
+                                <th class="py-2.5 px-4">使用デッキ構成</th>
+                            </tr>
+                        </thead>
+                        <tbody id="leaderboardBody" class="divide-y divide-slate-800"></tbody>
+                    </table>
+                </div>
+            </div>
+
+            <!-- Run History -->
+            <div class="rounded-xl bg-slate-900 border border-slate-800 overflow-hidden">
+                <div class="px-4 py-3 bg-slate-950 border-b border-slate-800 flex items-center justify-between">
+                    <span class="font-bold text-sm text-white">最近のプレイ記録</span>
+                    <div class="flex gap-1 bg-slate-900 p-0.5 rounded-lg border border-slate-700 text-xs">
+                        <button id="filterAll" onclick="setFilter('all')" class="px-2.5 py-1 rounded bg-cyan-500 text-slate-950 font-bold">全員</button>
+                        <button id="filterMine" onclick="setFilter('mine')" class="px-2.5 py-1 rounded text-slate-400">自分のみ</button>
+                    </div>
+                </div>
+                <div id="historyList" class="divide-y divide-slate-800"></div>
+            </div>
+        </div>
+    </section>
+
+    <!-- ==========================================
+         CARD CODEX SECTION
+    ========================================== -->
+    <section id="codex-zone" class="py-12 px-4 border-t border-slate-800">
+        <div class="max-w-6xl mx-auto">
+            <h2 class="text-xl font-bold text-white mb-4">スペルカード図鑑（累計使用回数）</h2>
+            <div id="codexGrid" class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4"></div>
+        </div>
+    </section>
+
+    <script>
+        const DB_KEY = 'aether_deck_lite_db_v1';
+        const SESSION_KEY = 'aether_deck_lite_session_v1';
+
+        const CARDS = {
+            rapid_bolt: { id: 'rapid_bolt', name: 'エーテル連射', cost: 2, icon: 'fa-bolt', desc: '3秒間、射撃速度が2倍になる。' },
+            tri_spread: { id: 'tri_spread', name: 'トライ・スプレッド', cost: 3, icon: 'fa-arrows-split-up-and-left', desc: '3.5秒間、3方向へ同時ショット。' },
+            aegis_shield: { id: 'aegis_shield', name: 'イージス障壁', cost: 3, icon: 'fa-shield-halved', desc: '2.5秒間、無敵バリア＆敵弾消去。' },
+            mana_siphon: { id: 'mana_siphon', name: 'マナ・サイフォン', cost: 1, icon: 'fa-gem', desc: '即座にマナを3回復する。' },
+            piercing_lance: { id: 'piercing_lance', name: '貫通の魔槍', cost: 3, icon: 'fa-meteor', desc: '敵を貫通する高威力弾（75ダメ）。' },
+            repair_pulse: { id: 'repair_pulse', name: '再生の波動', cost: 4, icon: 'fa-heart-pulse', desc: 'HPを25回復し、敵弾を消去。' }
+        };
+
+        const STARTER_DECK = ['rapid_bolt', 'rapid_bolt', 'tri_spread', 'aegis_shield', 'mana_siphon', 'piercing_lance'];
+
+        function getDB() {
+            const raw = localStorage.getItem(DB_KEY);
+            if (raw) return JSON.parse(raw);
+            const seed = {
+                users: {
+                    'Kael_Abyss': { username: 'Kael_Abyss', password: 'demo', emblem: 'fa-dragon', unlockedCards: Object.keys(CARDS), cardUsage: { rapid_bolt: 12, aegis_shield: 8 } },
+                    'Lyra_Cyber': { username: 'Lyra_Cyber', password: 'demo', emblem: 'fa-user-astronaut', unlockedCards: [...new Set(STARTER_DECK)], cardUsage: { tri_spread: 10, mana_siphon: 14 } }
+                },
+                runs: [
+                    { runId: 'RUN-01', username: 'Kael_Abyss', emblem: 'fa-dragon', timestamp: '2026/12/07 11:20', isVictory: true, floor: 3, kills: 12, score: 2450, deck: [...STARTER_DECK, 'repair_pulse'] },
+                    { runId: 'RUN-02', username: 'Lyra_Cyber', emblem: 'fa-user-astronaut', timestamp: '2026/12/07 10:05', isVictory: false, floor: 2, kills: 7, score: 1180, deck: [...STARTER_DECK] }
+                ]
+            };
+            localStorage.setItem(DB_KEY, JSON.stringify(seed));
+            return seed;
+        }
+
+        function saveDB(db) {
+            localStorage.setItem(DB_KEY, JSON.stringify(db));
+            renderRecords();
+        }
+
+        function getCurrentUser() {
+            const name = localStorage.getItem(SESSION_KEY);
+            if (!name) return null;
+            return getDB().users[name] || null;
+        }
+
+        function handleLogout() {
+            if (getCurrentUser()) localStorage.removeItem(SESSION_KEY);
+        }
+
+        // Lightweight Game Logic (3 Stages, zero heavy blur/audio)
+        const MAX_STAGES = 3;
+        const state = {
+            screen: 'start', stage: 1, hp: 100, kills: 0, score: 0,
+            deck: [], draw: [], discard: [], hand: [], mana: 4.0,
+            animId: null
+        };
+
+        const canvas = document.getElementById('gameCanvas');
+        const ctx = canvas.getContext('2d');
+        const battle = {
+            player: { x: 200, y: 240, r: 8, speed: 280, shootCd: 0, invuln: 0 },
+            buffs: { rapid: 0, spread: 0, shield: 0 },
+            pBullets: [], eBullets: [], enemies: [],
+            keys: {}, pointer: false, px: 200, py: 240, lastTime: 0, clearDelay: 0
+        };
+
+        function showScreen(name) {
+            state.screen = name;
+            ['screenStart', 'screenBattle', 'screenReward', 'screenResult'].forEach(id => document.getElementById(id).classList.add('hidden'));
+            const map = { start: 'screenStart', battle: 'screenBattle', reward: 'screenReward', result: 'screenResult' };
+            document.getElementById(map[name]).classList.remove('hidden');
+            updateHUD();
+        }
+
+        function updateHUD() {
+            document.getElementById('hudFloor').textContent = `${state.stage} / ${MAX_STAGES}`;
+            document.getElementById('hudScore').textContent = state.score.toLocaleString();
+            document.getElementById('hudDeck').textContent = `${state.deck.length || STARTER_DECK.length}枚`;
+            document.getElementById('hudHpText').textContent = Math.max(0, Math.ceil(state.hp));
+            document.getElementById('hudHpBar').style.width = `${Math.max(0, state.hp)}%`;
+        }
+
+        function resetGame() {
+            cancelAnimationFrame(state.animId);
+            showScreen('start');
+        }
+
+        function startGame() {
+            state.stage = 1; state.hp = 100; state.kills = 0; state.score = 0;
+            state.deck = [...STARTER_DECK];
+            startStage();
+        }
+
+        function shuffle(arr) {
+            const c = [...arr];
+            for (let i = c.length - 1; i > 0; i--) {
+                const j = Math.floor(Math.random() * (i + 1));
+                [c[i], c[j]] = [c[j], c[i]];
+            }
+            return c;
+        }
+
+        function drawSlot(idx) {
+            if (state.draw.length === 0) {
+                if (state.discard.length === 0) return;
+                state.draw = shuffle(state.discard);
+                state.discard = [];
+            }
+            state.hand[idx] = state.draw.pop();
+        }
+
+        function renderHand() {
+            document.getElementById('handGrid').innerHTML = state.hand.map((id, idx) => {
+                if (!id) return `<div class="rounded-xl border border-slate-800 p-2.5 text-center text-xs text-slate-600">EMPTY</div>`;
+                const c = CARDS[id];
+                const ok = state.mana >= c.cost;
+                return `
+                    <button onclick="useCard(${idx})" class="rounded-xl border ${ok ? 'border-cyan-500/50 bg-slate-800 hover:bg-slate-700 cursor-pointer' : 'border-slate-800 bg-slate-950 opacity-45 cursor-not-allowed'} p-2.5 text-left transition">
+                        <div class="flex justify-between text-[11px] mb-1">
+                            <span class="font-bold text-cyan-400">MANA ${c.cost}</span>
+                            <span class="text-slate-500">[${idx + 1}]</span>
+                        </div>
+                        <div class="font-bold text-white text-xs sm:text-sm truncate">${c.name}</div>
+                        <div class="text-[10px] text-slate-400 truncate mt-0.5">${c.desc}</div>
+                    </button>
+                `;
+            }).join('');
+        }
+
+        function useCard(idx) {
+            if (state.screen !== 'battle') return;
+            const id = state.hand[idx];
+            if (!id) return;
+            const c = CARDS[id];
+            if (state.mana < c.cost) return;
+
+            state.mana -= c.cost;
+            const user = getCurrentUser();
+            if (user) {
+                const db = getDB();
+                db.users[user.username].cardUsage[id] = (db.users[user.username].cardUsage[id] || 0) + 1;
+                saveDB(db);
+            }
+
+            const p = battle.player;
+            if (id === 'rapid_bolt') battle.buffs.rapid = 3.0;
+            if (id === 'tri_spread') battle.buffs.spread = 3.5;
+            if (id === 'aegis_shield') battle.buffs.shield = 2.5;
+            if (id === 'mana_siphon') state.mana = Math.min(8, state.mana + 3.0);
+            if (id === 'piercing_lance') battle.pBullets.push({ x: p.x, y: p.y - 12, vx: 0, vy: -600, r: 9, dmg: 75, pierce: true, color: '#fb7185' });
+            if (id === 'repair_pulse') { state.hp = Math.min(100, state.hp + 25); battle.eBullets = []; updateHUD(); }
+
+            state.discard.push(id);
+            state.hand[idx] = null;
+            drawSlot(idx);
+            renderHand();
+        }
+
+        window.addEventListener('keydown', e => {
+            battle.keys[e.key.toLowerCase()] = true;
+            if (state.screen === 'battle' && ['1','2','3'].includes(e.key)) useCard(Number(e.key) - 1);
+        });
+        window.addEventListener('keyup', e => battle.keys[e.key.toLowerCase()] = false);
+        canvas.addEventListener('pointermove', e => {
+            const r = canvas.getBoundingClientRect();
+            battle.pointer = true; battle.px = e.clientX - r.left; battle.py = e.clientY - r.top;
+        });
+
+        function startStage() {
+            showScreen('battle');
+            const r = canvas.parentElement.getBoundingClientRect();
+            canvas.width = r.width; canvas.height = r.height;
+
+            battle.player.x = canvas.width / 2;
+            battle.player.y = canvas.height - 45;
+            battle.player.invuln = 0.8;
+            battle.buffs = { rapid: 0, spread: 0, shield: 0 };
+            battle.pBullets = []; battle.eBullets = []; battle.enemies = []; battle.clearDelay = 0;
+
+            state.mana = 4.0;
+            state.draw = shuffle(state.deck);
+            state.discard = [];
+            state.hand = [null, null, null];
+            for (let i = 0; i < 3; i++) drawSlot(i);
+            renderHand();
+
+            document.getElementById('stageLabel').textContent = state.stage === MAX_STAGES ? 'STAGE 3 // BOSS' : `STAGE ${state.stage}`;
+            if (state.stage === MAX_STAGES) {
+                battle.enemies.push({ x: canvas.width / 2, y: 65, vx: 80, r: 26, hp: 320, maxHp: 320, cd: 1.0, boss: true, color: '#fb7185' });
+            } else {
+                const count = state.stage + 2;
+                for (let i = 0; i < count; i++) {
+                    battle.enemies.push({
+                        x: (canvas.width / (count + 1)) * (i + 1), y: 55,
+                        vx: i % 2 === 0 ? 65 : -65, r: 14, hp: 55 + state.stage * 15, maxHp: 55 + state.stage * 15,
+                        cd: 0.7 + i * 0.3, boss: false, color: '#38bdf8'
+                    });
+                }
+            }
+
+            battle.lastTime = performance.now();
+            state.animId = requestAnimationFrame(loop);
+        }
+
+        function loop(now) {
+            if (state.screen !== 'battle') return;
+            const dt = Math.min(0.05, (now - battle.lastTime) / 1000);
+            battle.lastTime = now;
+
+            // Mana regen
+            const prev = Math.floor(state.mana);
+            state.mana = Math.min(8, state.mana + 1.2 * dt);
+            document.getElementById('manaText').textContent = state.mana.toFixed(1);
+            document.getElementById('manaBar').style.width = `${(state.mana / 8) * 100}%`;
+            if (Math.floor(state.mana) !== prev) renderHand();
+
+            // Buffs
+            Object.keys(battle.buffs).forEach(k => { if (battle.buffs[k] > 0) battle.buffs[k] = Math.max(0, battle.buffs[k] - dt); });
+            const active = [];
+            if (battle.buffs.rapid > 0) active.push('連射UP');
+            if (battle.buffs.spread > 0) active.push('3方向');
+            if (battle.buffs.shield > 0) active.push('無敵障壁');
+            document.getElementById('buffLabel').textContent = active.join(' / ');
+
+            // Player move
+            const p = battle.player;
+            if (p.invuln > 0) p.invuln = Math.max(0, p.invuln - dt);
+            let dx = 0, dy = 0;
+            if (battle.keys['a'] || battle.keys['arrowleft']) dx -= 1;
+            if (battle.keys['d'] || battle.keys['arrowright']) dx += 1;
+            if (battle.keys['w'] || battle.keys['arrowup']) dy -= 1;
+            if (battle.keys['s'] || battle.keys['arrowdown']) dy += 1;
+            if (dx || dy) {
+                battle.pointer = false;
+                const l = Math.hypot(dx, dy);
+                p.x += (dx / l) * p.speed * dt; p.y += (dy / l) * p.speed * dt;
+            } else if (battle.pointer) {
+                p.x += (battle.px - p.x) * Math.min(1, dt * 15);
+                p.y += (battle.py - p.y) * Math.min(1, dt * 15);
+            }
+            p.x = Math.max(14, Math.min(canvas.width - 14, p.x));
+            p.y = Math.max(14, Math.min(canvas.height - 14, p.y));
+
+            // Player shoot
+            p.shootCd -= dt;
+            if (p.shootCd <= 0) {
+                p.shootCd = battle.buffs.rapid > 0 ? 0.1 : 0.22;
+                battle.pBullets.push({ x: p.x, y: p.y - 10, vx: 0, vy: -460, r: 3.5, dmg: 15, color: '#22d3ee' });
+                if (battle.buffs.spread > 0) {
+                    battle.pBullets.push({ x: p.x - 5, y: p.y - 8, vx: -100, vy: -440, r: 3.5, dmg: 12, color: '#38bdf8' });
+                    battle.pBullets.push({ x: p.x + 5, y: p.y - 8, vx: 100, vy: -440, r: 3.5, dmg: 12, color: '#38bdf8' });
+                }
+            }
+
+            battle.pBullets.forEach(b => { b.x += b.vx * dt; b.y += b.vy * dt; });
+            battle.pBullets = battle.pBullets.filter(b => b.y > -15);
+
+            // Enemies
+            battle.enemies.forEach(en => {
+                en.x += en.vx * dt;
+                if (en.x < en.r + 16 || en.x > canvas.width - en.r - 16) en.vx *= -1;
+                en.cd -= dt;
+                if (en.cd <= 0) {
+                    en.cd = en.boss ? 1.1 : 1.45;
+                    const ang = Math.atan2(p.y - en.y, p.x - en.x);
+                    battle.eBullets.push({ x: en.x, y: en.y + en.r, vx: Math.cos(ang) * 175, vy: Math.sin(ang) * 175, r: 4.5, color: en.color });
+                    if (en.boss) {
+                        battle.eBullets.push({ x: en.x, y: en.y + en.r, vx: Math.cos(ang - 0.25) * 170, vy: Math.sin(ang - 0.25) * 170, r: 4.5, color: '#fbbf24' });
+                        battle.eBullets.push({ x: en.x, y: en.y + en.r, vx: Math.cos(ang + 0.25) * 170, vy: Math.sin(ang + 0.25) * 170, r: 4.5, color: '#fbbf24' });
+                    }
+                }
+            });
+
+            // Collisions
+            battle.pBullets.forEach(b => {
+                battle.enemies.forEach(en => {
+                    if (en.hp > 0 && Math.hypot(b.x - en.x, b.y - en.y) < b.r + en.r) {
+                        en.hp -= b.dmg;
+                        if (!b.pierce) b.dead = true;
+                    }
+                });
+            });
+            battle.pBullets = battle.pBullets.filter(b => !b.dead);
+
+            battle.enemies = battle.enemies.filter(en => {
+                if (en.hp <= 0) {
+                    state.kills++;
+                    state.score += en.boss ? 1000 : 200;
+                    updateHUD();
+                    return false;
+                }
+                return true;
+            });
+
+            battle.eBullets.forEach(eb => {
+                eb.x += eb.vx * dt; eb.y += eb.vy * dt;
+                const d = Math.hypot(eb.x - p.x, eb.y - p.y);
+                if (battle.buffs.shield > 0 && d < p.r + 18) eb.dead = true;
+                else if (d < p.r * 0.7 + eb.r) {
+                    eb.dead = true;
+                    if (p.invuln <= 0 && battle.buffs.shield <= 0) {
+                        state.hp -= 15; p.invuln = 0.8; updateHUD();
+                        if (state.hp <= 0) finishGame(false);
+                    }
+                }
+            });
+            battle.eBullets = battle.eBullets.filter(eb => !eb.dead && eb.y < canvas.height + 15 && eb.y > -15);
+
+            // Fast lightweight render (no shadowBlur)
+            ctx.clearRect(0, 0, canvas.width, canvas.height);
+
+            battle.pBullets.forEach(b => {
+                ctx.fillStyle = b.color;
+                ctx.beginPath(); ctx.arc(b.x, b.y, b.r, 0, Math.PI * 2); ctx.fill();
+            });
+
+            battle.enemies.forEach(en => {
+                ctx.fillStyle = en.color;
+                ctx.beginPath(); ctx.arc(en.x, en.y, en.r, 0, Math.PI * 2); ctx.fill();
+                ctx.fillStyle = '#1e293b'; ctx.fillRect(en.x - en.r, en.y - en.r - 8, en.r * 2, 4);
+                ctx.fillStyle = en.color; ctx.fillRect(en.x - en.r, en.y - en.r - 8, (en.r * 2) * Math.max(0, en.hp / en.maxHp), 4);
+            });
+
+            battle.eBullets.forEach(eb => {
+                ctx.fillStyle = eb.color;
+                ctx.beginPath(); ctx.arc(eb.x, eb.y, eb.r, 0, Math.PI * 2); ctx.fill();
+            });
+
+            // Player ship
+            ctx.fillStyle = '#ffffff';
+            ctx.beginPath();
+            ctx.moveTo(p.x, p.y - 11); ctx.lineTo(p.x - 9, p.y + 9); ctx.lineTo(p.x + 9, p.y + 9);
+            ctx.closePath(); ctx.fill();
+
+            if (battle.buffs.shield > 0) {
+                ctx.strokeStyle = '#fbbf24'; ctx.lineWidth = 2;
+                ctx.beginPath(); ctx.arc(p.x, p.y, p.r + 14, 0, Math.PI * 2); ctx.stroke();
+            }
+
+            if (battle.enemies.length === 0 && state.hp > 0) {
+                battle.clearDelay += dt;
+                if (battle.clearDelay > 0.5) {
+                    cancelAnimationFrame(state.animId);
+                    if (state.stage >= MAX_STAGES) finishGame(true);
+                    else openReward();
+                    return;
+                }
+            }
+            state.animId = requestAnimationFrame(loop);
+        }
+
+        function openReward() {
+            const picks = shuffle(Object.keys(CARDS)).slice(0, 3);
+            document.getElementById('rewardGrid').innerHTML = picks.map(id => {
+                const c = CARDS[id];
+                return `
+                    <button onclick="pickCard('${id}')" class="rounded-xl bg-slate-900 hover:bg-slate-800 border border-amber-400/40 p-4 text-left transition">
+                        <div class="text-xs font-bold text-cyan-400 mb-1">MANA ${c.cost}</div>
+                        <div class="font-bold text-white text-sm mb-1">${c.name}</div>
+                        <div class="text-xs text-slate-400">${c.desc}</div>
+                    </button>
+                `;
+            }).join('');
+            showScreen('reward');
+        }
+
+        function pickCard(id) {
+            state.deck.push(id);
+            const user = getCurrentUser();
+            if (user) {
+                const db = getDB();
+                if (!db.users[user.username].unlockedCards.includes(id)) {
+                    db.users[user.username].unlockedCards.push(id);
+                    saveDB(db);
+                }
+            }
+            state.stage++;
+            startStage();
+        }
+
+        function skipReward() {
+            state.hp = Math.min(100, state.hp + 20);
+            state.stage++;
+            startStage();
+        }
+
+        function finishGame(isVictory) {
+            cancelAnimationFrame(state.animId);
+            if (isVictory) state.score += 800 + state.hp * 5;
+
+            const user = getCurrentUser();
+            const db = getDB();
+            db.runs.unshift({
+                runId: 'RUN-' + Date.now().toString(36).toUpperCase(),
+                username: user ? user.username : 'Guest_Player',
+                emblem: user ? user.emblem : 'fa-user',
+                timestamp: new Date().toLocaleString('ja-JP', { year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit' }),
+                isVictory,
+                floor: state.stage,
+                kills: state.kills,
+                score: state.score,
+                deck: [...state.deck]
+            });
+            saveDB(db);
+
+            document.getElementById('resultTitle').textContent = isVictory ? 'ALL STAGE CLEAR!' : 'GAME OVER';
+            document.getElementById('resFloor').textContent = `ST.${state.stage}`;
+            document.getElementById('resKills').textContent = state.kills;
+            document.getElementById('resScore').textContent = state.score.toLocaleString();
+            showScreen('result');
+        }
+
+        // Records & Archive Rendering
+        let filterMode = 'all';
+        function setFilter(mode) {
+            filterMode = mode;
+            document.getElementById('filterAll').className = mode === 'all' ? 'px-2.5 py-1 rounded bg-cyan-500 text-slate-950 font-bold' : 'px-2.5 py-1 rounded text-slate-400';
+            document.getElementById('filterMine').className = mode === 'mine' ? 'px-2.5 py-1 rounded bg-cyan-500 text-slate-950 font-bold' : 'px-2.5 py-1 rounded text-slate-400';
+            renderRecords();
+        }
+
+        function renderRecords() {
+            const db = getDB();
+            const currentUser = getCurrentUser();
+
+            // Leaderboard
+            const ranking = Object.values(db.users).map(u => {
+                const uRuns = db.runs.filter(r => r.username === u.username);
+                const best = uRuns.reduce((b, r) => (!b || r.score > b.score ? r : b), null);
+                return {
+                    username: u.username,
+                    emblem: u.emblem,
+                    highScore: best ? best.score : 0,
+                    clears: uRuns.filter(r => r.isVictory).length,
+                    runs: uRuns.length,
+                    deck: best ? best.deck : []
+                };
+            }).sort((a, b) => b.highScore - a.highScore);
+
+            document.getElementById('leaderboardBody').innerHTML = ranking.map((r, i) => {
+                const isMe = currentUser && currentUser.username === r.username;
+                const tags = [...new Set(r.deck)].map(id => CARDS[id] ? `<span class="px-1.5 py-0.5 rounded bg-slate-800 text-[10px] text-slate-300">${CARDS[id].name}</span>` : '').join(' ');
+                return `
+                    <tr class="${isMe ? 'bg-cyan-950/25' : ''}">
+                        <td class="py-2.5 px-4 font-bold text-amber-400">#${i + 1}</td>
+                        <td class="py-2.5 px-4 font-bold text-white"><i class="fa-solid ${r.emblem} text-amber-400 mr-1.5"></i>${r.username}</td>
+                        <td class="py-2.5 px-4 font-bold text-cyan-400">${r.highScore.toLocaleString()}</td>
+                        <td class="py-2.5 px-4 text-slate-300">${r.clears} / ${r.runs}</td>
+                        <td class="py-2.5 px-4 flex flex-wrap gap-1">${tags || '-'}</td>
+                    </tr>
+                `;
+            }).join('');
+
+            // History
+            let runs = db.runs;
+            if (filterMode === 'mine') {
+                runs = currentUser ? runs.filter(r => r.username === currentUser.username) : [];
+            }
+            document.getElementById('historyList').innerHTML = runs.length === 0
+                ? `<div class="p-6 text-center text-xs text-slate-400">表示できる記録がありません。</div>`
+                : runs.slice(0, 15).map(run => {
+                    const deckNames = [...new Set(run.deck)].map(id => CARDS[id]?.name).filter(Boolean).join(' / ');
+                    return `
+                        <div class="px-4 py-3 flex flex-wrap items-center justify-between gap-3 text-xs">
+                            <div>
+                                <div class="flex items-center gap-2">
+                                    <strong class="text-white">${run.username}</strong>
+                                    <span class="px-1.5 py-0.5 rounded font-bold ${run.isVictory ? 'bg-amber-400/20 text-amber-300' : 'bg-rose-500/20 text-rose-300'}">
+                                        ${run.isVictory ? 'CLEAR' : `STAGE ${run.floor}`}
+                                    </span>
+                                    <span class="text-slate-500">${run.timestamp}</span>
+                                </div>
+                                <div class="text-slate-400 mt-1">デッキ: ${deckNames}</div>
+                            </div>
+                            <div class="flex gap-4">
+                                <span>撃破: <strong class="text-cyan-400">${run.kills}</strong></span>
+                                <span>スコア: <strong class="text-white">${run.score.toLocaleString()}</strong></span>
+                            </div>
+                        </div>
+                    `;
+                }).join('');
+
+            // Codex
+            document.getElementById('codexGrid').innerHTML = Object.values(CARDS).map(c => {
+                const cnt = currentUser ? (currentUser.cardUsage[c.id] || 0) : 0;
+                return `
+                    <div class="rounded-xl bg-slate-900 border border-slate-800 p-4">
+                        <div class="flex justify-between text-xs mb-1.5">
+                            <span class="text-cyan-400 font-bold">MANA ${c.cost}</span>
+                            <span class="text-slate-400">使用回数: <strong class="text-white">${cnt}回</strong></span>
+                        </div>
+                        <div class="font-bold text-white text-sm mb-1">${c.name}</div>
+                        <p class="text-xs text-slate-400">${c.desc}</p>
+                    </div>
+                `;
+            }).join('');
+        }
+
+        function exportDB() {
+            const blob = new Blob([JSON.stringify(getDB(), null, 2)], { type: 'application/json' });
+            const url = URL.createObjectURL(blob);
+            const a = document.createElement('a'); a.href = url; a.download = 'aether_lite_records.json'; a.click();
+            URL.revokeObjectURL(url);
+        }
+
+        function importDB(e) {
+            const file = e.target.files[0];
+            if (!file) return;
+            const reader = new FileReader();
+            reader.onload = ev => {
+                try {
+                    const data = JSON.parse(ev.target.result);
+                    if (data.users && data.runs) { saveDB(data); alert('読み込み完了'); }
+                } catch { alert('JSONエラー'); }
+            };
+            reader.readAsText(file);
+        }
+
+        document.addEventListener('DOMContentLoaded', () => {
+            const user = getCurrentUser();
+            if (user) {
+                document.getElementById('navUserName').textContent = user.username;
+                document.getElementById('navUserIcon').className = `fa-solid ${user.emblem} text-amber-400`;
+                document.getElementById('authBtnLabel').textContent = 'ログアウト';
+                document.getElementById('startIcon').className = `fa-solid ${user.emblem} text-4xl text-cyan-400 mb-3`;
+                document.getElementById('startTitle').textContent = `${user.username} の挑戦`;
+            } else {
+                document.getElementById('startActions').innerHTML = `
+                    <a href="login.html" class="px-6 py-2.5 rounded-xl bg-amber-400 hover:bg-amber-300 text-slate-950 font-bold text-sm">ログインして記録を残す</a>
+                    <button onclick="startGame()" class="px-6 py-2.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-200 text-sm">ゲストで遊ぶ</button>
+                `;
+            }
+            renderRecords();
+            updateHUD();
+        });
+    </script>
+</body>
+</html>
