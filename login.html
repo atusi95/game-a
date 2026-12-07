@@ -1,0 +1,164 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>ログイン・新規登録 | AETHER DECK // LITE</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+</head>
+<body class="bg-slate-950 text-slate-200 min-h-screen flex flex-col justify-between antialiased">
+
+    <header class="border-b border-slate-800 bg-slate-950/90">
+        <div class="max-w-5xl mx-auto px-4 h-14 flex items-center justify-between">
+            <div class="flex items-center gap-2.5 font-bold text-white">
+                <i class="fa-solid fa-layer-group text-cyan-400"></i>
+                <span>AETHER DECK LITE</span>
+            </div>
+            <a href="index.html" class="px-3 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-xs text-slate-300 transition">
+                ゲストとして戦績を見る
+            </a>
+        </div>
+    </header>
+
+    <main class="flex-1 flex items-center justify-center p-4">
+        <div class="w-full max-w-md rounded-2xl bg-slate-900 border border-slate-800 p-6 sm:p-8 shadow-xl">
+            <div class="text-center mb-6">
+                <h1 id="authTitle" class="text-2xl font-bold text-white">プレイヤーログイン</h1>
+                <p id="authDesc" class="text-xs text-slate-400 mt-1">アカウントでログインしてゲーム＆戦績ページへ進みます。</p>
+            </div>
+
+            <div class="grid grid-cols-2 gap-2 p-1 rounded-xl bg-slate-950 border border-slate-800 mb-5">
+                <button id="tabLogin" type="button" onclick="switchMode('login')" class="py-2 rounded-lg text-xs font-bold bg-cyan-500 text-slate-950">
+                    ログイン
+                </button>
+                <button id="tabRegister" type="button" onclick="switchMode('register')" class="py-2 rounded-lg text-xs font-bold text-slate-400 hover:text-white">
+                    新規アカウント作成
+                </button>
+            </div>
+
+            <div id="errorBox" class="hidden mb-4 px-3 py-2 rounded-lg bg-rose-500/15 border border-rose-500/40 text-rose-300 text-xs"></div>
+
+            <form onsubmit="handleAuth(event)" class="space-y-4">
+                <div>
+                    <label class="block text-xs font-bold text-slate-300 mb-1">プレイヤー名</label>
+                    <input id="username" type="text" required minlength="2" maxlength="16" placeholder="例: Kael_Abyss" class="w-full px-3.5 py-2.5 rounded-xl bg-slate-950 border border-slate-700 focus:border-cyan-400 focus:outline-none text-sm text-white">
+                </div>
+                <div>
+                    <label class="block text-xs font-bold text-slate-300 mb-1">パスコード（4文字以上）</label>
+                    <input id="password" type="password" required minlength="4" maxlength="24" placeholder="••••••" class="w-full px-3.5 py-2.5 rounded-xl bg-slate-950 border border-slate-700 focus:border-cyan-400 focus:outline-none text-sm text-white">
+                </div>
+
+                <div id="registerFields" class="hidden">
+                    <label class="block text-xs font-bold text-slate-300 mb-1.5">アイコン選択</label>
+                    <div class="grid grid-cols-4 gap-2">
+                        <button type="button" onclick="selectEmblem('fa-hat-wizard')" data-emblem="fa-hat-wizard" class="emblem-btn py-2.5 rounded-xl bg-slate-800 border-2 border-amber-400 text-amber-400"><i class="fa-solid fa-hat-wizard"></i></button>
+                        <button type="button" onclick="selectEmblem('fa-user-astronaut')" data-emblem="fa-user-astronaut" class="emblem-btn py-2.5 rounded-xl bg-slate-950 border border-slate-700 text-slate-400"><i class="fa-solid fa-user-astronaut"></i></button>
+                        <button type="button" onclick="selectEmblem('fa-dragon')" data-emblem="fa-dragon" class="emblem-btn py-2.5 rounded-xl bg-slate-950 border border-slate-700 text-slate-400"><i class="fa-solid fa-dragon"></i></button>
+                        <button type="button" onclick="selectEmblem('fa-robot')" data-emblem="fa-robot" class="emblem-btn py-2.5 rounded-xl bg-slate-950 border border-slate-700 text-slate-400"><i class="fa-solid fa-robot"></i></button>
+                    </div>
+                </div>
+
+                <button id="submitBtn" type="submit" class="w-full py-3 rounded-xl bg-cyan-500 hover:bg-cyan-400 text-slate-950 font-bold text-sm transition">
+                    ログインしてゲーム画面へ
+                </button>
+            </form>
+
+            <div class="mt-6 pt-4 border-t border-slate-800">
+                <div class="text-[11px] text-slate-400 mb-2">テスト用ワンクリックログイン:</div>
+                <div id="quickAccounts" class="flex flex-wrap gap-1.5"></div>
+            </div>
+        </div>
+    </main>
+
+    <script>
+        const DB_KEY = 'aether_deck_lite_db_v1';
+        const SESSION_KEY = 'aether_deck_lite_session_v1';
+        const STARTER_DECK = ['rapid_bolt', 'rapid_bolt', 'tri_spread', 'aegis_shield', 'mana_siphon', 'piercing_lance'];
+
+        let mode = 'login';
+        let chosenEmblem = 'fa-hat-wizard';
+
+        function ensureDB() {
+            const raw = localStorage.getItem(DB_KEY);
+            if (raw) return JSON.parse(raw);
+            const seed = {
+                users: {
+                    'Kael_Abyss': { username: 'Kael_Abyss', password: 'demo', emblem: 'fa-dragon', unlockedCards: ['rapid_bolt','tri_spread','aegis_shield','mana_siphon','piercing_lance','repair_pulse'], cardUsage: { rapid_bolt: 12, aegis_shield: 8 } },
+                    'Lyra_Cyber': { username: 'Lyra_Cyber', password: 'demo', emblem: 'fa-user-astronaut', unlockedCards: ['rapid_bolt','tri_spread','aegis_shield','mana_siphon','piercing_lance'], cardUsage: { tri_spread: 10, mana_siphon: 14 } }
+                },
+                runs: [
+                    { runId: 'RUN-01', username: 'Kael_Abyss', emblem: 'fa-dragon', timestamp: '2026/12/07 11:20', isVictory: true, floor: 3, kills: 12, score: 2450, deck: [...STARTER_DECK, 'repair_pulse'] },
+                    { runId: 'RUN-02', username: 'Lyra_Cyber', emblem: 'fa-user-astronaut', timestamp: '2026/12/07 10:05', isVictory: false, floor: 2, kills: 7, score: 1180, deck: [...STARTER_DECK] }
+                ]
+            };
+            localStorage.setItem(DB_KEY, JSON.stringify(seed));
+            return seed;
+        }
+
+        function switchMode(newMode) {
+            mode = newMode;
+            document.getElementById('errorBox').classList.add('hidden');
+            const isLogin = mode === 'login';
+            document.getElementById('tabLogin').className = isLogin ? 'py-2 rounded-lg text-xs font-bold bg-cyan-500 text-slate-950' : 'py-2 rounded-lg text-xs font-bold text-slate-400';
+            document.getElementById('tabRegister').className = !isLogin ? 'py-2 rounded-lg text-xs font-bold bg-amber-400 text-slate-950' : 'py-2 rounded-lg text-xs font-bold text-slate-400';
+            document.getElementById('registerFields').classList.toggle('hidden', isLogin);
+            document.getElementById('authTitle').textContent = isLogin ? 'プレイヤーログイン' : '新規アカウント作成';
+            document.getElementById('submitBtn').className = isLogin ? 'w-full py-3 rounded-xl bg-cyan-500 hover:bg-cyan-400 text-slate-950 font-bold text-sm transition' : 'w-full py-3 rounded-xl bg-amber-400 hover:bg-amber-300 text-slate-950 font-bold text-sm transition';
+            document.getElementById('submitBtn').textContent = isLogin ? 'ログインしてゲーム画面へ' : 'アカウント作成して開始';
+        }
+
+        function selectEmblem(emblem) {
+            chosenEmblem = emblem;
+            document.querySelectorAll('.emblem-btn').forEach(btn => {
+                btn.className = btn.dataset.emblem === emblem
+                    ? 'emblem-btn py-2.5 rounded-xl bg-slate-800 border-2 border-amber-400 text-amber-400'
+                    : 'emblem-btn py-2.5 rounded-xl bg-slate-950 border border-slate-700 text-slate-400';
+            });
+        }
+
+        function handleAuth(e) {
+            e.preventDefault();
+            const db = ensureDB();
+            const username = document.getElementById('username').value.trim();
+            const password = document.getElementById('password').value;
+            const err = document.getElementById('errorBox');
+
+            if (mode === 'login') {
+                const user = db.users[username];
+                if (!user || user.password !== password) {
+                    err.textContent = 'プレイヤー名またはパスコードが正しくありません。';
+                    err.classList.remove('hidden');
+                    return;
+                }
+                localStorage.setItem(SESSION_KEY, username);
+                window.location.href = 'index.html';
+            } else {
+                if (db.users[username]) {
+                    err.textContent = 'そのプレイヤー名は既に使われています。';
+                    err.classList.remove('hidden');
+                    return;
+                }
+                db.users[username] = { username, password, emblem: chosenEmblem, unlockedCards: [...new Set(STARTER_DECK)], cardUsage: {} };
+                localStorage.setItem(DB_KEY, JSON.stringify(db));
+                localStorage.setItem(SESSION_KEY, username);
+                window.location.href = 'index.html';
+            }
+        }
+
+        function quickLogin(username) {
+            localStorage.setItem(SESSION_KEY, username);
+            window.location.href = 'index.html';
+        }
+
+        document.addEventListener('DOMContentLoaded', () => {
+            const db = ensureDB();
+            document.getElementById('quickAccounts').innerHTML = Object.values(db.users).map(u => `
+                <button type="button" onclick="quickLogin('${u.username}')" class="px-2.5 py-1 rounded-lg bg-slate-950 hover:bg-slate-800 border border-slate-700 text-xs text-slate-200 flex items-center gap-1.5">
+                    <i class="fa-solid ${u.emblem} text-amber-400"></i> ${u.username}
+                </button>
+            `).join('');
+        });
+    </script>
+</body>
+</html>
